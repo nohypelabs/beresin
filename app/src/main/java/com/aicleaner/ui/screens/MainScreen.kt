@@ -104,6 +104,8 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -830,12 +832,23 @@ fun ChatScreen(
     val followUps = if (!isAgentRunning && !isOnboarding) suggestions else emptyList()
     val followUpHost = messages.lastIndex.takeIf { followUps.isNotEmpty() && messages[it] is ChatMessage.Agent }
     // Bubble yang memanjang karena pilihannya muncul tetap terlihat utuh kalau user memang sedang di ujung chat
+    // Bubble yang baru masuk masih bertambah tinggi (animasi masuk, pilihan lanjutan, panel input yang
+    // berubah) setelah gulirannya selesai. Selama sesaat, tiap kali ada sisa di bawah, gulir lagi ke target.
+    suspend fun settleAt(index: () -> Int, offset: Int = 0) {
+        withTimeoutOrNull(900) {
+            snapshotFlow { listState.canScrollForward }.collectLatest { more ->
+                if (more) listState.animateScrollToItem(index(), offset)
+            }
+        }
+    }
+
     LaunchedEffect(followUps) {
         val info = listState.layoutInfo
         val atEnd = (info.visibleItemsInfo.lastOrNull()?.index ?: -1) >= info.totalItemsCount - 1
         if (followUps.isNotEmpty() && atEnd && info.totalItemsCount > 0) {
             delay(120)
             listState.animateScrollToItem(listState.layoutInfo.totalItemsCount - 1, Int.MAX_VALUE / 2)
+            settleAt({ listState.layoutInfo.totalItemsCount - 1 }, Int.MAX_VALUE / 2)
         }
     }
 
@@ -844,7 +857,9 @@ fun ChatScreen(
         if (messages.isEmpty()) {
             shownMessages.clear()
         } else {
-            listState.animateScrollToItem(if (isAgentRunning) messages.size else messages.lastIndex)
+            val target = if (isAgentRunning) messages.size else messages.lastIndex
+            listState.animateScrollToItem(target)
+            settleAt({ target })
         }
     }
 
