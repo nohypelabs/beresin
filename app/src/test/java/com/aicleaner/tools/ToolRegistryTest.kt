@@ -106,6 +106,21 @@ class ToolRegistryTest {
     }
 
     @Test
+    fun `paths Android locks are refused before queuing, app media folders are queued`() = runBlocking {
+        fun delete(id: String, path: String) =
+            ToolCall(id = id, name = "delete_file", arguments = JSONObject().put("path", path))
+
+        val locked = registry.execute(delete("call_1", "/sdcard/Android/data/com.app/cache/x.tmp"))
+        assertTrue(locked.error!!.startsWith("Not queued"))
+        assertTrue(registry.execute(delete("call_2", "/sdcard/Android/media")).error!!.startsWith("Not queued"))
+        assertEquals(0, registry.getPendingActions().size)
+
+        val media = registry.execute(delete("call_3", "/sdcard/Android/media/com.whatsapp/WhatsApp/.Shared/a.tmp"))
+        assertEquals(true, media.metadata["requires_confirmation"])
+        assertEquals(1, registry.getPendingActions().size)
+    }
+
+    @Test
     fun `cancelPendingAction removes queued destructive action`() = runBlocking {
         val result = registry.execute(
             ToolCall(

@@ -746,7 +746,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val failed = ArrayList<String>()
             actions.forEach { action ->
                 val result = tools.confirmPendingAction(action.id)
-                if (!result.success) failed.add("${action.title}: ${result.error ?: result.output}")
+                if (!result.success) {
+                    // Nama file yang gagal, bukan judul kartunya
+                    val name = action.details.substringBefore(" -> ").trimEnd('/').substringAfterLast('/')
+                    failed.add("$name: ${result.error ?: result.output}")
+                }
             }
             _pendingActions.value = tools.getPendingActions()
             val done = actions.size - failed.size

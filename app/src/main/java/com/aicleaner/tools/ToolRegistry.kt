@@ -109,6 +109,13 @@ class ToolRegistry(
     }
 
     private fun queueDestructiveAction(toolCall: ToolCall): ToolResult {
+        // Path yang pasti ditolak tidak ikut antre: user tidak diminta menyetujui aksi yang mustahil jalan
+        val pathKeys = if (toolCall.name == "delete_file") listOf("path") else listOf("source", "destination")
+        pathKeys.forEach { key ->
+            validateSharedStoragePath(toolCall.arguments.optString(key)).onFailure {
+                return ToolResult(false, "", "Not queued: ${it.message}")
+            }
+        }
         // Aksi yang persis sama dan masih menunggu tidak diantrekan dua kali
         val signature = signatureOf(toolCall)
         val action = pendingActions.values.firstOrNull { signatureOf(it.toolCall) == signature }

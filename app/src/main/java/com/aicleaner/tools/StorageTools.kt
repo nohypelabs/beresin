@@ -34,14 +34,16 @@ private fun normalizeSharedStoragePath(path: String): String {
         "Access denied: path must be under /sdcard or /storage/emulated/0"
     }
 
-    val protectedAndroidDir =
-        normalized == "/sdcard/Android" ||
-        normalized.startsWith("/sdcard/Android/") ||
-        normalized == "/storage/emulated/0/Android" ||
-        normalized.startsWith("/storage/emulated/0/Android/")
+    // Android/media (WhatsApp, Telegram, dll) boleh diolah. Android/data dan Android/obb dikunci oleh
+    // Android sendiri bahkan untuk app dengan izin semua file, dan folder induknya tidak boleh disapu.
+    val relative = normalized.removePrefix("/storage/emulated/0").removePrefix("/sdcard").trimStart('/')
+    val lockedBySystem = relative == "Android" || relative == "Android/media" ||
+        relative == "Android/data" || relative.startsWith("Android/data/") ||
+        relative == "Android/obb" || relative.startsWith("Android/obb/")
 
-    require(!protectedAndroidDir) {
-        "Access denied: Android app-private directories are protected"
+    require(!lockedBySystem) {
+        "Access denied: Android/data and Android/obb are locked by Android itself and no app can change them. " +
+            "Do not retry; tell the user these files can only be cleared from the owning app or system settings"
     }
 
     // /sdcard itu symlink; ls dan find tidak mengikutinya, jadi pakai path aslinya
@@ -52,7 +54,7 @@ private fun normalizeSharedStoragePath(path: String): String {
     }
 }
 
-private fun validateSharedStoragePath(path: String): Result<String> {
+internal fun validateSharedStoragePath(path: String): Result<String> {
     return runCatching { normalizeSharedStoragePath(path) }
 }
 
