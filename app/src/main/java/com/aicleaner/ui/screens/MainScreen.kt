@@ -92,6 +92,7 @@ import com.aicleaner.proactive.ReminderInterval
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.geometry.Offset
+import kotlin.math.roundToInt
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -852,6 +853,9 @@ fun ChatScreen(
     val glass = LocalGlass.current
     val density = LocalDensity.current
     var bottomPanelHeight by remember { mutableStateOf(0.dp) }
+    // Jarak turun kolom input saat tab bar sembunyi
+    val barDrop = (bottomInset - 10.dp).coerceAtLeast(0.dp)
+    val chatBackground = MaterialTheme.colorScheme.background
 
     Box(
         modifier = Modifier
@@ -871,7 +875,8 @@ fun ChatScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = topInset + 8.dp,
-                bottom = 12.dp + if (glass) bottomPanelHeight else 0.dp
+                // Tempat tab bar disisakan oleh item "barSpace" di ujung daftar, bukan di sini
+                bottom = if (glass) (bottomPanelHeight - barDrop - 2.dp).coerceAtLeast(0.dp) else 12.dp
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -939,6 +944,20 @@ fun ChatScreen(
                     }
                 }
             }
+
+            // Ruang untuk tab bar: menyusut bareng turunnya kolom input, jadi pesan terakhir tetap
+            // menempel di atasnya. Tingginya dibaca saat layout, tanpa recomposition per frame.
+            if (glass) {
+                item(key = "barSpace") {
+                    Spacer(
+                        modifier = Modifier.layout { measurable, constraints ->
+                            val height = ((1f - barHide().coerceIn(0f, 1f)) * barDrop.toPx()).roundToInt()
+                            val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+                            layout(placeable.width, height) { placeable.place(0, 0) }
+                        }
+                    )
+                }
+            }
         }
 
         Column(
@@ -947,19 +966,24 @@ fun ChatScreen(
                 .fillMaxWidth()
                 .onSizeChanged { bottomPanelHeight = with(density) { it.height.toDp() } }
                 .graphicsLayer {
-                    translationY = barHide().coerceIn(0f, 1f) * (bottomInset - 10.dp).coerceAtLeast(0.dp).toPx()
+                    translationY = barHide().coerceIn(0f, 1f) * barDrop.toPx()
                 }
                 .then(
                     // Kabut bawah: chat yang lewat di sela chip dan input memudar, bukan bertabrakan
-                    if (glass) Modifier.background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.2f to MaterialTheme.colorScheme.background.copy(alpha = 0.86f),
-                            // Dari kolom input ke bawah rapat penuh: teks kuota dan tab bar harus terbaca
-                            0.5f to MaterialTheme.colorScheme.background,
-                            1f to MaterialTheme.colorScheme.background
+                    if (glass) Modifier.drawBehind {
+                        // Dihitung dari bagian yang masih di layar, supaya tetap rapat saat kolomnya turun
+                        val visible = size.height - barHide().coerceIn(0f, 1f) * barDrop.toPx()
+                        drawRect(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.2f to chatBackground.copy(alpha = 0.86f),
+                                // Dari kolom input ke bawah rapat penuh: teks kuota dan tab bar harus terbaca
+                                0.5f to chatBackground,
+                                1f to chatBackground,
+                                endY = visible
+                            )
                         )
-                    ) else Modifier
+                    } else Modifier
                 )
                 .imePadding()
                 .animateContentSize(softSpring())
